@@ -1,192 +1,132 @@
-"""
-Control-panel web app for the AI-based Web-Form Testing Framework.
+"""Web UI for the form tester. Start:  python app_ui/app.py  then open http://127.0.0.1:5050/
 
-Wraps the existing CLI pipeline (run_all.py) in a UI so a developer can:
-  - set the target form URL
-  - choose the case (auto / A / B)
-  - upload or pick a backend reference file (Python VALIDATION_RULES
-    dict, or a JSON-Schema file) -- this IS the "place to provide the
-    backend code or reference" the framework asks for
-  - run the pipeline and watch live progress
-  - jump straight to the results dashboard when done
-
-This app does not replace run_all.py / the generators -- it drives them
-as a subprocess and streams their stdout, so the underlying pipeline
-logic stays in one place.
-"""
-import os
-import sys
+The page loads no past results; a run is shown only when you start it or pick it in History."""
 import json
+import os
+import re
+import sys
+import tempfile
 import threading
-import subprocess
-import time
-from flask import Flask, request, jsonify, render_template, send_from_directory
+from pathlib import Path
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-CONFIG_PATH = os.path.join(ROOT, "config.json")
-BACKEND_REF_DIR = os.path.join(ROOT, "backend_reference")
-DASHBOARD_DIR = os.path.join(ROOT, "dashboard")
+from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from webtester import report  # noqa: E402
+from webtester.summary import plain_summary  # noqa: E402
+from webtester.engine import RUNS, Session, is_local  # noqa: E402
 
 app = Flask(__name__)
-
-# --- in-memory run state (single-run-at-a-time, fine for a student demo) ---
-run_state = {
-    "running": False,
-    "log": [],
-    "done": False,
-    "success": False,
-    "started_at": None,
-    "finished_at": None,
-}
-run_lock = threading.Lock()
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+state = {"running": False, "id": None, "log": [], "error": None}
+lock = threading.Lock()
 
 
-def load_config():
-    with open(CONFIG_PATH, encoding="utf-8") as f:
-        return json.load(f)
+@app.before_request
+def local_only():
+    """Block other sites from driving this local server (DNS rebinding and CSRF)."""
+    if request.host.split(":")[0] not in ("127.0.0.1", "localhost"):
+        abort(403)
+    if request.method == "POST" and not request.headers.get("X-WebTester"):
+        abort(403)
 
 
-def save_config(config):
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=2)
-
-
-@app.route("/")
+@app.get("/")
 def index():
-    config = load_config()
-    ref_files = []
-    if os.path.isdir(BACKEND_REF_DIR):
-        ref_files = sorted(
-            f for f in os.listdir(BACKEND_REF_DIR)
-            if f.endswith((".py", ".json")) and not f.startswith("_")
-        )
-    return render_template("index.html", config=config, ref_files=ref_files)
+    srs = sorted(p.name for p in (ROOT / "srs").glob("*") if p.suffix in (".md", ".txt"))
+    return render_template("index.html", srs=srs)
 
 
-@app.route("/api/config", methods=["POST"])
-def api_save_config():
-    data = request.get_json(force=True)
-    config = load_config()
-    config["target_url"] = data.get("target_url", config.get("target_url"))
-    config["case"] = data.get("case", config.get("case", "auto"))
-    if data.get("backend_reference_path") is not None:
-        config["backend_reference_path"] = data.get("backend_reference_path")
-    save_config(config)
-    return jsonify({"ok": True, "config": config})
+def worker(session, temp):
+    try:
+        rep = session.run()
+        try:  # plain-English explanation saved beside report.json; never affects the results
+            (session.dir / "summary.txt").write_text(plain_summary(rep), encoding="utf-8")
+        except Exception:
+            pass
+    except Exception as e:
+        state["error"] = str(e).split("\n")[0][:300]
+    finally:
+        state["running"] = False
+        if temp:
+            os.unlink(temp)
 
 
-@app.route("/api/upload_reference", methods=["POST"])
-def api_upload_reference():
-    """Lets the developer upload their own backend reference file
-    (Python VALIDATION_RULES module, or a JSON-Schema file) straight
-    from the browser instead of editing config.json by hand."""
-    if "file" not in request.files:
-        return jsonify({"ok": False, "error": "No file part"}), 400
-    file = request.files["file"]
-    if not file.filename:
-        return jsonify({"ok": False, "error": "No file selected"}), 400
-    if not file.filename.endswith((".py", ".json")):
-        return jsonify({"ok": False, "error": "Only .py or .json files are supported"}), 400
-
-    os.makedirs(BACKEND_REF_DIR, exist_ok=True)
-    dest = os.path.join(BACKEND_REF_DIR, file.filename)
-    file.save(dest)
-
-    config = load_config()
-    config["backend_reference_path"] = f"backend_reference/{file.filename}"
-    save_config(config)
-
-    return jsonify({"ok": True, "saved_as": file.filename, "config": config})
-
-
-def _run_pipeline_thread(forced_case):
-    py = sys.executable
-    cmd = [py, "run_all.py"] + ([forced_case] if forced_case in ("A", "B") else [])
-
-    with run_lock:
-        run_state.update(running=True, log=[], done=False, success=False,
-                          started_at=time.strftime("%H:%M:%S"), finished_at=None)
-
-    proc = subprocess.Popen(
-        cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, bufsize=1,
-    )
-    for line in proc.stdout:
-        with run_lock:
-            run_state["log"].append(line.rstrip("\n"))
-    proc.wait()
-
-    with run_lock:
-        run_state.update(
-            running=False, done=True, success=(proc.returncode == 0),
-            finished_at=time.strftime("%H:%M:%S"),
-        )
+@app.post("/api/run")
+def start():
+    form, temp, srs = request.form, None, None
+    url = form.get("url", "").strip()
+    if not re.match(r"https?://[^/\s]+", url):
+        return jsonify(error="Enter a full URL starting with http:// or https://"), 400
+    if not is_local(url) and form.get("authorized") != "true":
+        return jsonify(error="Confirm that you are allowed to send test data to this site."), 400
+    with lock:
+        if state["running"]:
+            return jsonify(error="A run is already in progress."), 409
+        upload = request.files.get("upload")
+        if upload and upload.filename:
+            suffix = Path(upload.filename).suffix.lower()
+            if suffix not in (".md", ".txt", ".json", ".py"):
+                return jsonify(error="Requirements must be .md, .txt, .json or .py"), 400
+            fd, temp = tempfile.mkstemp(suffix=suffix)
+            os.close(fd)
+            upload.save(temp)
+            srs = temp
+        elif form.get("srs"):
+            srs = str(ROOT / "srs" / Path(form["srs"]).name)
+        try:
+            session = Session(url, srs, form.getlist("levels"), form.get("users", 10), form.get("seconds", 10),
+                              form.get("p95_ms", 1000), form.get("load_ms", 3000),
+                              progress=lambda m: state["log"].append(m))
+        except ValueError:
+            return jsonify(error="Load settings must be numbers."), 400
+        state.update(running=True, id=session.id, log=[], error=None)
+    threading.Thread(target=worker, args=(session, temp), daemon=True).start()
+    return jsonify(id=session.id)
 
 
-@app.route("/api/run", methods=["POST"])
-def api_run():
-    with run_lock:
-        if run_state["running"]:
-            return jsonify({"ok": False, "error": "A run is already in progress."}), 409
-
-    data = request.get_json(force=True) if request.data else {}
-    forced_case = data.get("case_override")  # "A", "B", or None (= config.json's "case")
-
-    thread = threading.Thread(target=_run_pipeline_thread, args=(forced_case,), daemon=True)
-    thread.start()
-    return jsonify({"ok": True})
+@app.get("/api/status")
+def status():
+    since = request.args.get("since", 0, type=int)
+    return jsonify(running=state["running"], id=state["id"], error=state["error"], log=state["log"][since:])
 
 
-@app.route("/api/status")
-def api_status():
-    with run_lock:
-        return jsonify(dict(run_state))
+def load(run_id):
+    path = RUNS / run_id / "report.json"
+    if not re.fullmatch(r"[\w-]+", run_id) or not path.is_file():
+        abort(404)
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-@app.route("/dashboard")
-def dashboard():
-    return send_from_directory(DASHBOARD_DIR, "dashboard.html")
+@app.get("/api/runs")
+def runs():
+    ids = sorted((p.parent.name for p in RUNS.glob("*/report.json")), reverse=True)[:25]
+    return jsonify([{k: r[k] for k in ("id", "url", "mode", "started", "summary")} for r in map(load, ids)])
 
 
-STREAMLIT_PORT = 8501
+@app.get("/api/runs/<run_id>")
+def run_report(run_id):
+    return jsonify(load(run_id))
 
 
-def _port_open(port):
-    import socket
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(0.5)
-        return s.connect_ex(("127.0.0.1", port)) == 0
+@app.get("/api/runs/<run_id>/summary")
+def run_summary(run_id):
+    return Response(plain_summary(load(run_id)), mimetype="text/plain")
 
 
-@app.route("/api/launch_dashboard", methods=["POST"])
-def api_launch_dashboard():
-    """Start the Streamlit Quality Intelligence Dashboard if it isn't running."""
-    if not _port_open(STREAMLIT_PORT):
-        subprocess.Popen(
-            [sys.executable, "-m", "streamlit", "run", os.path.join(DASHBOARD_DIR, "streamlit_app.py"),
-             "--server.headless", "true", "--server.port", str(STREAMLIT_PORT),
-             "--browser.gatherUsageStats", "false"],
-            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        for _ in range(40):
-            if _port_open(STREAMLIT_PORT):
-                break
-            time.sleep(0.5)
-    return jsonify({"ok": _port_open(STREAMLIT_PORT), "url": f"http://127.0.0.1:{STREAMLIT_PORT}"})
-
-
-@app.route("/api/generate_skeleton", methods=["POST"])
-def api_generate_skeleton():
-    """Turn a plain-English prompt into a pytest skeleton (LLM if available,
-    otherwise a deterministic template). Output lands in quality_suite/generated/."""
-    prompt = (request.get_json(force=True).get("prompt") or "").strip()
-    if not prompt:
-        return jsonify({"ok": False, "error": "Enter a description first."}), 400
-    sys.path.insert(0, os.path.join(ROOT, "quality_suite"))
-    from generate_skeleton import generate
-    path, provider, code = generate(prompt)
-    return jsonify({"ok": True, "path": os.path.relpath(path, ROOT), "provider": provider, "code": code})
+@app.get("/runs/<run_id>/<name>")
+def artifact(run_id, name):
+    rep = load(run_id)
+    if name in ("junit.xml", "report.html"):
+        body, kind = (report.junit(rep), "application/xml") if name == "junit.xml" else (report.html(rep), "text/html")
+        return Response(body, mimetype=kind, headers={"Content-Disposition": f"attachment; filename={run_id}-{name}"})
+    return send_from_directory(RUNS / run_id, name)
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5050, debug=False)
+    port = int(os.environ.get("PORT", 5050))
+    if "--no-browser" not in sys.argv:
+        import webbrowser
+        threading.Timer(1, webbrowser.open, [f"http://127.0.0.1:{port}/"]).start()
+    app.run(host="127.0.0.1", port=port, threaded=True)

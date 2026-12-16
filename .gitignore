@@ -37,3 +37,7 @@ playwright-report/
 *.db-shm
 *.db-wal
 *.db-journal
+
+# Per-run output
+ai-form-test-framework/results/runs/
+.tools/
