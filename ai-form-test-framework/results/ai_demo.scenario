@@ -1,0 +1,6 @@
+Scenario: Mismatched passwords are refused (AI-read steps)
+  open the form
+  type a valid username into the first box
+  put abc12345 in the password box and different999 in the confirm box
+  press the register button
+  expect that the page tells the user the passwords do not match

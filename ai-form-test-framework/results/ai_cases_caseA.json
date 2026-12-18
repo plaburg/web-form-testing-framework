@@ -1,0 +1,21 @@
+{
+  "case": "A",
+  "generated_at": "2026-12-18 12:22:04",
+  "source": "rule_based",
+  "llm": "none",
+  "llm_error": "no LLM provider configured (set OPENROUTER_API_KEY in .env)",
+  "model_hash": "0ce26221811b2da1",
+  "form": {
+    "endpoint": "https://demoqa.com/automation-practice-form",
+    "method": "POST"
+  },
+  "stats": {
+    "total": 0,
+    "from_ai": 0,
+    "from_rules": 0,
+    "ai_expectation_only": 0,
+    "corrected_by_rules": 0,
+    "ai_proposed": 0
+  },
+  "cases": []
+}

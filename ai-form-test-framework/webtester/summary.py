@@ -9,7 +9,7 @@ for a non-technical reader. It never runs a test and never changes how results a
 """
 import re
 
-LEVELS = ("unit", "functional", "api", "security", "accessibility", "performance")
+LEVELS = ("unit", "functional", "api", "security", "accessibility", "elements", "performance", "scenario")
 
 LEVEL_TEXT = {
     "unit": ("Field checks (in the browser)",
@@ -29,9 +29,17 @@ LEVEL_TEXT = {
     "accessibility": ("Accessibility checks",
                       "Checks that every box has a label, so that people using screen readers (software that "
                       "reads the page aloud) know what each box is for."),
+    "elements": ("Page element checks",
+                  "Looks at the page around the form: script errors, files that failed to load, broken pictures "
+                  "and links, buttons without a name, repeated ids, a missing title or language, and whether the "
+                  "page spills sideways on a phone screen."),
     "performance": ("Speed and load checks",
                     "Measures how fast the page loads and how well the site copes when several people use "
                     "it at the same time."),
+    "scenario": ("Plain-English scenarios",
+                 "Step-by-step checks written in everyday words (for example: fill in a name, press Create Account, "
+                 "expect an error). Each one runs in a real browser; boxes and buttons are found by their visible "
+                 "names, so small page changes do not break them."),
 }
 
 STATUS_TEXT = {
@@ -277,6 +285,22 @@ def _pct(n, d):
     return f"{(100.0 * n / d):.0f}%" if d else "n/a"
 
 
+def _insight_lines(rep):
+    ins = rep.get("insights") or {}
+    obs = ins.get("observations") or []
+    if not obs and not ins.get("summary"):
+        return []
+    out = ["", "OBSERVATIONS AND BUG DETECTION", "-" * 29]
+    if ins.get("summary"):
+        out += [f"AI summary ({(ins.get('ai') or {}).get('model')}): {ins['summary']}", ""]
+    for o in obs:
+        out.append(f"[{o['severity'].upper()}] ({'AI' if o['source'] == 'ai' else 'rules'}) {o['title']}: {o['detail']}"
+                   + (f" Tests: {', '.join(o['tests'])}." if o.get("tests") else ""))
+    for tid, n in (ins.get("bug_notes") or {}).items():
+        out.append(f"{tid}: likely cause - {n.get('cause', '')} Suggested fix - {n.get('fix', '')} (AI)")
+    return out
+
+
 def plain_summary(rep):
     """Return a plain-English explanation of every part of the report."""
     s = rep.get("summary", {})
@@ -307,6 +331,7 @@ def plain_summary(rep):
                    + (f". In addition {err} check(s) could not finish" if err else "")
                    + (f" and {inc} could not be judged" if inc else "") + ".")
     L.append("OVERALL RESULT: " + verdict)
+    L.extend(_insight_lines(rep))
 
     head("1. About this test run")
     L.append(f"Website tested (url): {rep.get('url', '-')}")
@@ -364,7 +389,7 @@ def plain_summary(rep):
         L.append(f"* {title} [level = {lv}]: {len(mine)} checks - {counts['passed']} passed, "
                  f"{counts['failed']} failed, {counts['inconclusive']} inconclusive, {counts['error']} error")
         L.append("    " + text)
-    skipped = [lv for lv in LEVELS if not any(r.get("level") == lv for r in results)]
+    skipped = [lv for lv in LEVELS if lv != "scenario" and not any(r.get("level") == lv for r in results)]
     if skipped:
         L.append("Not run or produced no checks: " + ", ".join(skipped)
                  + " (switched off for this run, or skipped - see the notes in section 7).")

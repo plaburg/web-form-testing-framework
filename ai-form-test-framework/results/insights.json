@@ -1,0 +1,160 @@
+{
+  "generated_at": "2026-12-18 12:22:15",
+  "stories_source": "rule_based",
+  "bug_counts": {
+    "critical": 0,
+    "high": 4,
+    "medium": 1,
+    "low": 0
+  },
+  "bugs": [
+    {
+      "category": "Unhandled server error",
+      "severity": "high",
+      "fields": [
+        "username"
+      ],
+      "title": "Unhandled server error on 'username'",
+      "summary": "Server returned HTTP 500 instead of a validation response.",
+      "suggested_fix": "Validate input before processing and return a 4xx; add an exception handler so bad input never causes a 5xx.",
+      "source": "rules",
+      "expected": "HTTP 400 with validation error when field is left blank",
+      "detail": "AssertionError: Expected 400 for empty username, got 500",
+      "diagnosis": "The observed behaviour did not match the expected outcome (HTTP 400 with validation error when field is left blank). Re-run the scenario manually with the same inputs to see which value differs.",
+      "evidence": [
+        "test_username_required_enforced"
+      ],
+      "id": "BUG-001"
+    },
+    {
+      "category": "Unhandled server error",
+      "severity": "high",
+      "fields": [
+        "email"
+      ],
+      "title": "Unhandled server error on 'email'",
+      "summary": "Server returned HTTP 500 instead of a validation response.",
+      "suggested_fix": "Validate input before processing and return a 4xx; add an exception handler so bad input never causes a 5xx.",
+      "source": "rules",
+      "expected": "HTTP 400 with validation error when field is left blank",
+      "detail": "AssertionError: Expected 400 for empty email, got 500",
+      "diagnosis": "The observed behaviour did not match the expected outcome (HTTP 400 with validation error when field is left blank). Re-run the scenario manually with the same inputs to see which value differs.",
+      "evidence": [
+        "test_email_required_enforced",
+        "test_email_invalid_email_format"
+      ],
+      "id": "BUG-002"
+    },
+    {
+      "category": "Unhandled server error",
+      "severity": "high",
+      "fields": [
+        "age"
+      ],
+      "title": "Unhandled server error on 'age'",
+      "summary": "Server returned HTTP 500 instead of a validation response.",
+      "suggested_fix": "Validate input before processing and return a 4xx; add an exception handler so bad input never causes a 5xx.",
+      "source": "rules",
+      "expected": "HTTP 400 with validation error when field is left blank",
+      "detail": "AssertionError: Expected 400 for empty age, got 500",
+      "diagnosis": "The observed behaviour did not match the expected outcome (HTTP 400 with validation error when field is left blank). Re-run the scenario manually with the same inputs to see which value differs.",
+      "evidence": [
+        "test_age_required_enforced",
+        "test_age_non_numeric_rejected"
+      ],
+      "id": "BUG-003"
+    },
+    {
+      "category": "Unhandled server error",
+      "severity": "high",
+      "fields": [
+        "username",
+        "email",
+        "age",
+        "password"
+      ],
+      "title": "Unhandled server error on 'username, email, age, password'",
+      "summary": "Server returned HTTP 500 instead of a validation response.",
+      "suggested_fix": "Validate input before processing and return a 4xx; add an exception handler so bad input never causes a 5xx.",
+      "source": "rules",
+      "expected": "HTTP 200/201/success when all accessible controls are populated",
+      "detail": "AssertionError: Expected success status, got 500",
+      "diagnosis": "The observed behaviour did not match the expected outcome (HTTP 200/201/success when all accessible controls are populated). Re-run the scenario manually with the same inputs to see which value differs.",
+      "evidence": [
+        "test_accessibility_tree_contract",
+        "test_full_valid_payload_accepted"
+      ],
+      "id": "BUG-004"
+    },
+    {
+      "category": "Missing / weak validation",
+      "severity": "medium",
+      "fields": [
+        "password"
+      ],
+      "title": "Missing / weak validation on 'password'",
+      "summary": "Invalid input was accepted by the server.",
+      "suggested_fix": "Enforce the documented rule server-side, not only in the browser.",
+      "source": "rules",
+      "expected": "HTTP 400 with validation error when field is left blank",
+      "detail": "AssertionError: Expected 400 for empty password, got 200",
+      "diagnosis": "The observed behaviour did not match the expected outcome (HTTP 400 with validation error when field is left blank). Re-run the scenario manually with the same inputs to see which value differs.",
+      "evidence": [
+        "test_password_required_enforced"
+      ],
+      "id": "BUG-005"
+    }
+  ],
+  "observations": [
+    {
+      "kind": "warn",
+      "text": "5 of 13 generated tests passed (38%).",
+      "source": "rules"
+    },
+    {
+      "kind": "bad",
+      "text": "4 high-severity defect(s) detected; fix these first.",
+      "source": "rules"
+    },
+    {
+      "kind": "warn",
+      "text": "Fields with failing tests: age, email, password, username.",
+      "source": "rules"
+    },
+    {
+      "kind": "good",
+      "source": "rules",
+      "text": "Load test: 528 requests, 0.0% failures, p95 latency 17 ms."
+    }
+  ],
+  "user_stories": [
+    {
+      "title": "Submit the completed form",
+      "as_a": "visitor with valid details",
+      "i_want": "to submit the form and receive a confirmation",
+      "so_that": "I know my submission was accepted",
+      "acceptance_criteria": [
+        "A submission with valid values for all fields returns success.",
+        "Invalid submissions return a 4xx validation response, never a 5xx server error."
+      ],
+      "field": "",
+      "priority": "high",
+      "id": "US-001",
+      "source": "rule_based",
+      "linked_bugs": [],
+      "status": "untested"
+    }
+  ],
+  "llm": {
+    "provider": "none",
+    "models": [],
+    "calls": 0,
+    "ok": 0,
+    "failed": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "by_model": {},
+    "last_model": null,
+    "last_error": null
+  }
+}

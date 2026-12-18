@@ -24,9 +24,35 @@ def clean(text):
     return "".join(c for c in text if c in "\t\n" or ord(c) >= 32)
 
 
+def _block(v):
+    if v in (None, "", {}):
+        return "  (none recorded)"
+    if isinstance(v, dict):
+        return "\n".join(f"  {k}: {clean(str(x))}" for k, x in v.items())
+    return "  " + clean(str(v))
+
+
+def inspect(rep, test_id=None, status=None):
+    """Plain-text view of what each test entered (inputs) and what came back (outputs).
+    Filter by test id (e.g. 'TC007') and/or status ('failed')."""
+    rows = [r for r in rep["results"]
+            if (not test_id or r["id"] == test_id.upper()) and (not status or r["status"] == status)]
+    if not rows:
+        return "No matching tests."
+    out = []
+    for r in rows:
+        out += [f'{r["id"]} [{r["status"].upper()}] {r["level"]} | {r["field"] or "-"} | {r["title"]}',
+                f'  technique: {r["technique"] or "-"}   expected: {r["expected"] or "-"}   actual: {r["actual"] or "-"}',
+                "  INPUTS ENTERED:", _block(r.get("inputs")),
+                "  OUTPUTS RECEIVED:", _block(r.get("outputs")), ""]
+    return "\n".join(out)
+
+
 def html(rep):
     cols = ("id", "level", "field", "title", "technique", "expected", "actual", "status", "severity")
-    rows = "".join("<tr class='%s'>%s</tr>" % (r["status"], "".join(f"<td>{escape(str(r[c]))}</td>" for c in cols))
+    detail = lambda r: "<td><details><summary>view</summary><b>Inputs</b><pre>%s</pre><b>Outputs</b><pre>%s</pre></details></td>" % (
+        escape(_block(r.get("inputs"))), escape(_block(r.get("outputs"))))
+    rows = "".join("<tr class='%s'>%s%s</tr>" % (r["status"], "".join(f"<td>{escape(str(r[c]))}</td>" for c in cols), detail(r))
                    for r in rep["results"])
     notes = "".join(f"<li>{escape(w)}</li>" for w in rep["warnings"])
     return f"""<!doctype html><meta charset="utf-8"><title>Test report {escape(rep['id'])}</title>
@@ -35,4 +61,4 @@ td,th{{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top;
 .failed,.error{{background:#fde8e8}}.inconclusive{{background:#fff4d6}}</style>
 <h1>Web form test report</h1><p>{escape(rep['url'])} &middot; {escape(rep['mode'])} &middot; {escape(rep['started'])}</p>
 <p>{' &middot; '.join(f'{k}: {v}' for k, v in rep['summary'].items())}</p><ul>{notes}</ul>
-<table><tr>{''.join(f'<th>{c}</th>' for c in cols)}</tr>{rows}</table>"""
+<table><tr>{''.join(f'<th>{c}</th>' for c in cols)}<th>inputs / outputs</th></tr>{rows}</table>"""

@@ -1,0 +1,63 @@
+{
+  "generated_at": "2026-12-18 12:22:08",
+  "verdict": "pass",
+  "narrative_source": "rule_based",
+  "narrative": {
+    "headline": "All 0 automated checks passed.",
+    "summary": "0 of 0 pytest checks and 5 of 5 functional checks passed with no load-test failures.",
+    "key_risks": [],
+    "recommendations": [
+      "Keep the generated suite in CI to catch regressions."
+    ]
+  },
+  "facts": {
+    "generated_at": "2026-12-18 12:22:08",
+    "case": "A",
+    "target": "https://demoqa.com/automation-practice-form",
+    "fields": [],
+    "tests": {
+      "total": 0,
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "duration_s": 0.0
+    },
+    "by_layer": {},
+    "functional": {
+      "passed": 5,
+      "total": 5,
+      "failed": []
+    },
+    "performance": {
+      "requests": 528,
+      "failures": 0,
+      "median_ms": 4.0,
+      "avg_ms": 6.2,
+      "rps": 18.8
+    },
+    "failing_fields": {},
+    "failures": [],
+    "ai_cases": {
+      "source": "rule_based",
+      "llm": "none",
+      "total": 0,
+      "from_ai": 0,
+      "from_rules": 0,
+      "ai_expectation_only": 0,
+      "corrected_by_rules": 0,
+      "ai_proposed": 0
+    }
+  },
+  "llm": {
+    "provider": "none",
+    "models": [],
+    "calls": 0,
+    "ok": 0,
+    "failed": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "by_model": {},
+    "last_model": null,
+    "last_error": null
+  }
+}

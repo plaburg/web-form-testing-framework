@@ -2,6 +2,8 @@
 A case exists only when a requirement (SRS) or a declared HTML constraint gives its expected result."""
 import re
 
+from .data import candidates
+
 
 def html_rules(field):
     """Black-box oracle: the constraints the page itself declares."""
@@ -32,7 +34,7 @@ def _ok(value, rule):
         return False
 
 
-def valid_value(field, rule):
+def valid_value(field, rule, fake=None):
     """A value satisfying every known rule, or None if one cannot be built."""
     kind = rule.get("type") or field["type"]
     if field["tag"] == "select":
@@ -49,7 +51,7 @@ def valid_value(field, rule):
         return "2000-01-15"
     name = field["name"].lower()
     size = max(rule.get("min_len", 0), min(rule.get("max_len", 12), 12))
-    options = []
+    options = list(candidates(field, rule, fake)) if fake else []
     if kind == "email" or "email" in name:
         options.append("qa.tester@example.com")
     if kind == "tel" or "phone" in name or "min_digits" in rule:

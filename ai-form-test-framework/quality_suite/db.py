@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS test_results (
     duration_s REAL, intent TEXT, target_fields TEXT, expected TEXT,
     docstring TEXT, error TEXT, stack TEXT, http_status INTEGER,
     http_trace TEXT, console_logs TEXT, screenshot TEXT, diagnosis TEXT,
-    diagnosis_provider TEXT
+    diagnosis_provider TEXT, io TEXT
 );
 CREATE TABLE IF NOT EXISTS catalog (
     nodeid TEXT PRIMARY KEY, name TEXT, layer TEXT, intent TEXT,
@@ -54,6 +54,9 @@ def connect():
 def init():
     with connect() as c:
         c.executescript(SCHEMA)
+        cols = {r[1] for r in c.execute("PRAGMA table_info(test_results)")}
+        if "io" not in cols:   # databases created before per-test input/output capture
+            c.execute("ALTER TABLE test_results ADD COLUMN io TEXT")
 
 
 def create_run(case_mode="n/a") -> int:

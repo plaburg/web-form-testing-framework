@@ -1,6 +1,6 @@
 {
-  "source": "srs_document",
-  "reference_path": "/Users/diazjensen/Desktop/Main Project/ai-form-test-framework/srs/registration_srs.md",
+  "source": "backend_reference",
+  "reference_path": "backend_reference/validation_rules.py",
   "rules": {
     "full_name": {
       "type": "text",
@@ -10,7 +10,8 @@
     },
     "email": {
       "type": "email",
-      "required": true
+      "required": true,
+      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
     },
     "age": {
       "type": "number",
@@ -27,8 +28,7 @@
     "phone": {
       "type": "text",
       "required": false,
-      "min_len": 10,
-      "max_len": 13
+      "pattern": "^\\+?\\d{10,13}$"
     }
   }
 }

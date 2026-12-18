@@ -1,5 +1,5 @@
 {
-  "target_url": "",
+  "target_url": "https://demoqa.com/automation-practice-form",
   "submit_endpoint": "/submit",
   "_comment_case": "case: 'A' = use backend_reference_path below. 'auto' = use it if present/valid, else fall back to Case B automatically. 'B' = force black-box fuzzing even if a reference file exists.",
   "case": "auto",

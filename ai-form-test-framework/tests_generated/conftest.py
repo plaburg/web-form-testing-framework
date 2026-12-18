@@ -23,9 +23,17 @@ QUALITY_SUITE = os.path.join(ROOT, "quality_suite")
 sys.path.insert(0, QUALITY_SUITE)
 
 import db  # noqa: E402
+import io_capture  # noqa: E402
 from rca import diagnose  # noqa: E402
 
 _STATE = {"run_id": None, "counts": Counter(), "start": 0.0}
+
+
+@pytest.fixture(autouse=True)
+def _capture_io():
+    """Record each test's HTTP input/output for the dashboard's Test Details section."""
+    io_capture.start()
+    yield
 
 
 def _description(item) -> dict:
@@ -134,4 +142,5 @@ def pytest_runtest_makereport(item, call):
         text, provider = diagnose(row)
         row["diagnosis"], row["diagnosis_provider"] = text, provider
 
+    row["io"] = io_capture.take()
     db.add_result(_STATE["run_id"], **row)

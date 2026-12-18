@@ -26,6 +26,7 @@ import sys
 import os
 import json
 import re
+import time
 
 ROOT = os.path.dirname(__file__)
 
@@ -95,10 +96,15 @@ def resolve_case(py, cli_override, config):
 
 def main():
     py = sys.executable
-    cli_case = sys.argv[1].upper() if len(sys.argv) > 1 else None
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if "--fast" in sys.argv:
+        os.environ["LLM_PROVIDER"] = "none"   # skip all AI calls; rule-based cases, reports and stories
+        print("--fast: AI calls disabled, using rule-based output.")
+    cli_case = args[0].upper() if args else None
     if cli_case:
         assert cli_case in ("A", "B"), "case argument must be A or B"
 
+    os.environ["AI_REPORT_SINCE"] = time.strftime("%Y-%m-%d %H:%M:%S")  # scopes the AI report to this run
     config = load_config()
 
     print(f"Target: {config.get('target_url')}")
@@ -127,17 +133,18 @@ def main():
     run([py, "gen_playwright.py", case], cwd=os.path.join(ROOT, "generator"))
     run([py, "gen_pytest.py", case], cwd=os.path.join(ROOT, "generator"))
     run([py, "gen_locustfile.py", case], cwd=os.path.join(ROOT, "generator"))
+    # AI-assisted edge cases (OpenRouter free model; deterministic fallback if the model is unreachable)
+    run([py, "gen_ai_cases.py", case], cwd=os.path.join(ROOT, "generator"))
 
     # 6. Run Playwright functional tests
     run([py, "test_functional.py"], cwd=os.path.join(ROOT, "tests_generated"))
 
     # 7. Run pytest contract/unit tests, capture pass/total
-    pt = run([py, "-m", "pytest", "test_contract.py", "-v"], cwd=os.path.join(ROOT, "tests_generated"))
-    summary_match = re.search(r"(\d+) passed(?:, (\d+) failed)?", pt.stdout)
-    passed = int(summary_match.group(1)) if summary_match else 0
-    failed = int(summary_match.group(2)) if summary_match and summary_match.group(2) else 0
-    with open(os.path.join(ROOT, "results", "pytest_results.json"), "w", encoding="utf-8") as f:
-        json.dump({"passed": passed, "failed": failed, "total": passed + failed}, f, indent=2)
+    targets = ["test_contract.py"]
+    if os.path.exists(os.path.join(ROOT, "tests_generated", "test_ai_cases.py")):
+        targets.append("test_ai_cases.py")
+    # conftest.py writes results/pytest_results.json itself (the old stdout regex mis-read "N failed, M passed")
+    run([py, "-m", "pytest", *targets, "-v"], cwd=os.path.join(ROOT, "tests_generated"))
 
     # 8. Run Locust headless for 30s against the live app
     run([
@@ -156,6 +163,9 @@ def main():
     run([py, "gen_junit.py"], cwd=os.path.join(ROOT, "dashboard"))
 
     # 11. Build the unified dashboard
+    run([py, os.path.join("ai_wrapper", "report_summary.py")], cwd=ROOT)   # AI run summary for the dashboard
+    run([py, os.path.join("ai_wrapper", "insights.py")], cwd=ROOT)   # user stories, bugs, observations
+    run([py, os.path.join("ai_wrapper", "history.py")], cwd=ROOT)   # append this run to the test log history
     run([py, "build_dashboard.py"], cwd=os.path.join(ROOT, "dashboard"))
 
     dashboard_path = os.path.join(ROOT, "dashboard", "dashboard.html")

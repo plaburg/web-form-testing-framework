@@ -73,9 +73,24 @@ def _heuristic(ctx: dict) -> str:
             "Inspect the stack trace and HTTP trace to find the first failing step.")
 
 
+_LLM_USED = 0
+_LLM_DEAD = False
+
+
 def diagnose(ctx: dict):
-    """Returns (diagnosis_text, provider)."""
-    text, provider = complete(build_prompt(ctx), system=SYSTEM, max_tokens=120)
-    if text:
-        return text.strip(), provider
+    """Returns (diagnosis_text, provider).
+
+    Free LLM tiers are slow and rate-limited, and an AI-generated suite can have many failures, so the model is
+    asked for at most AI_RCA_MAX diagnoses per run (default 10) and is abandoned for the rest of the run after it
+    fails once. Everything else gets the instant rule-based heuristic; the provider column says which wrote it.
+    """
+    global _LLM_USED, _LLM_DEAD
+    import os
+    if not _LLM_DEAD and _LLM_USED < int(os.environ.get("AI_RCA_MAX", "10")):
+        _LLM_USED += 1
+        text, provider = complete(build_prompt(ctx), system=SYSTEM, max_tokens=300)
+        if text:
+            return text.strip(), provider
+        _LLM_DEAD = True
     return _heuristic(ctx), "heuristic"
+

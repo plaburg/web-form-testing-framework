@@ -20,6 +20,8 @@ input[type=url],input[type=file],form select{width:100%}input[type=number]{width
 input[type=checkbox]{margin-right:6px}
 button{cursor:pointer}button.primary{background:var(--accent);border-color:var(--accent);color:#fff;width:100%;margin-top:12px;font-weight:600}
 button:disabled{opacity:.6;cursor:wait}
+#runs button{padding:3px 8px;font-size:12px}
+#history input[type=search]{width:100%;margin-bottom:10px}
 pre{margin:0;max-height:260px;overflow:auto;font-size:12px;white-space:pre-wrap}
 .stats{display:flex;gap:8px;flex-wrap:wrap}.stat{flex:1;min-width:100px;border:1px solid var(--line);border-radius:6px;padding:8px}
 .stat b{display:block;font-size:22px}
@@ -30,7 +32,7 @@ a{color:var(--accent)}[hidden]{display:none!important}
 </style>
 </head>
 <body>
-<header><h1>Web Form Tester</h1><button id="historyBtn" type="button">History</button></header>
+<header><h1>Web Form Tester</h1><a href="/dashboard">Run history dashboard</a><a href="/framework-dashboard">Framework dashboard</a><button id="historyBtn" type="button">History</button></header>
 <main>
 <div>
 <form class="card" id="f">
@@ -41,9 +43,12 @@ a{color:var(--accent)}[hidden]{display:none!important}
   <label for="upload">or upload (.md .txt .json .py)</label>
   <input id="upload" name="upload" type="file" accept=".md,.txt,.json,.py">
   <label>Test levels</label>
-  {% for v, t in [('unit','Unit (each field, in browser)'),('functional','Functional (end to end)'),('api','Server validation (bypasses UI)'),('security','Security smoke'),('accessibility','Accessibility (labels)'),('performance','Performance and load')] %}
-  <div><label style="display:inline;color:inherit"><input type="checkbox" name="levels" value="{{ v }}" checked>{{ t }}</label></div>
+  {% for v, t in [('unit','Unit (each field, in browser)'),('functional','Functional (end to end)'),('api','Server validation (bypasses UI)'),('security','Security smoke'),('accessibility','Accessibility (labels)'),('elements','Page elements (errors, images, links, buttons)'),('ai_cases','AI edge cases (AI proposes inputs, the requirement rules judge them)'),('performance','Performance and load')] %}
+  <div><label style="display:inline;color:inherit"><input type="checkbox" name="levels" value="{{ v }}" {{ '' if v == 'ai_cases' else 'checked' }}>{{ t }}</label></div>
   {% endfor %}
+  <label for="scenarios">Plain-English scenarios (optional)</label>
+  <textarea id="scenarios" name="scenarios" rows="6" placeholder='Scenario: Young age is rejected&#10;  open the form&#10;  fill "Age" with 17&#10;  click "Create Account"&#10;  expect "Age" is invalid'></textarea>
+  <label><input type="checkbox" name="ai" value="true" checked>AI analysis: bug detection and observations on the dashboard, plus free-form scenario steps (OpenRouter free models; sends test titles, field rules and page text to OpenRouter)</label>
   <label>Virtual users <input name="users" type="number" value="10" min="1" max="50"> seconds <input name="seconds" type="number" value="10" min="1" max="60"></label>
   <label>p95 limit ms <input name="p95_ms" type="number" value="1000" min="1"> load limit ms <input name="load_ms" type="number" value="3000" min="1"></label>
   <label><input type="checkbox" name="authorized" value="true">I am allowed to send test data and load to this site (required if not on this computer)</label>
@@ -53,10 +58,12 @@ a{color:var(--accent)}[hidden]{display:none!important}
 <div>
   <div class="card" id="empty">No run loaded. Enter a URL and run the tests.</div>
   <div class="card" id="logCard" hidden><h2 id="logTitle">Running</h2><pre id="log" aria-live="polite"></pre></div>
-  <div class="card" id="history" hidden><h2>Past runs</h2><table><tbody id="runs"></tbody></table></div>
+  <div class="card" id="history" hidden><h2>Past runs</h2>
+    <input id="histSearch" type="search" placeholder="Filter by URL" aria-label="Filter history by URL">
+    <table><thead><tr><th>Started</th><th>URL</th><th>Mode</th><th>Results</th><th></th></tr></thead><tbody id="runs"></tbody></table></div>
   <div id="report" hidden>
     <div class="card"><h2 id="title"></h2><div class="stats" id="stats"></div><ul id="notes"></ul>
-      <div>Export: <a id="junit">JUnit XML</a> · <a id="htmlr">HTML report</a> · <a id="json">JSON</a></div></div>
+      <div>Export: <a id="junit">JUnit XML</a> · <a id="htmlr">HTML report</a> · <a id="json">JSON</a> · <a id="dash" target="_blank">Bug dashboard</a> · <a id="tlog">Test log (inputs/outputs)</a> · <a id="logl" target="_blank">Run log</a> · <a id="zipl">Archive (.zip)</a> · <a href="#" id="insl">Refresh AI analysis</a> · <a href="/dashboard" target="_blank">All runs</a></div></div>
     <div class="card" id="sumCard"><h2>Plain-English summary</h2><div id="sumText" style="white-space:pre-wrap;font-size:13px;max-height:520px;overflow:auto"></div>
       <div><a id="sumLink">Download summary (.txt)</a></div></div>
     <div class="card" id="perfCard" hidden><h2>Performance</h2><div class="stats" id="perf"></div></div>
@@ -105,7 +112,15 @@ async function show(id) {
   $('stats').innerHTML = stat('total', s.total) + ['passed','failed','inconclusive','error'].map(k => stat(k, s[k], k)).join('');
   $('notes').innerHTML = rep.warnings.map(w => `<li class="inconclusive">${esc(w)}</li>`).join('');
   $('junit').href = `/runs/${id}/junit.xml`; $('htmlr').href = `/runs/${id}/report.html`; $('json').href = `/api/runs/${id}`;
-  fetch(`/api/runs/${id}/summary`).then(r => r.text()).then(t => { $('sumText').textContent = t; });
+  $('insl').textContent = 'Refresh AI analysis'; $('insl').onclick = async ev => { ev.preventDefault(); $('insl').textContent = 'Analysing...'; const r = await fetch(`/api/runs/${id}/insights`, {method: 'POST', headers: {'X-WebTester': '1'}}); $('insl').textContent = r.ok ? 'Done: open the Bug dashboard' : 'Analysis failed'; };
+  $('dash').href = `/runs/${id}/dashboard.html`; $('tlog').href = `/runs/${id}/dashboard.html#test-log`; $('logl').href = `/runs/${id}/run.log`; $('zipl').href = `/api/runs/${id}/archive.zip`;
+  fetch(`/api/runs/${id}/summary`).then(r => r.text()).then(t => {
+    $('sumText').innerHTML = t.split('\n').map(line => {
+      const m = line.match(/Screenshot \(screenshot\): (\S+) -/);
+      const safe = esc(line);
+      return m ? safe + `\n<img loading="lazy" alt="Screenshot at the moment of this problem" src="/runs/${id}/${esc(m[1])}" style="max-width:420px;display:block;margin:.3rem 0 1rem;border:1px solid var(--line);border-radius:6px">` : safe;
+    }).join('\n');
+  });
   $('sumLink').href = `/api/runs/${id}/summary`; $('sumLink').download = `${id}-summary.txt`;
   const p = rep.performance, items = [];
   if (p.page) items.push(stat('page load ms', p.page.load), stat('TTFB ms', p.page.ttfb));
@@ -131,24 +146,47 @@ function draw() {
 }
 ['fl','fs','fq'].forEach(i => $(i).addEventListener('input', draw));
 
+const blk = v => v == null || v === '' ? '(none recorded)' : (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 function toggle(e) {
   if (e.type === 'keydown' && e.key !== 'Enter') return;
   const tr = e.target.closest('tr[data-i]');
   if (!tr) return;
   if (tr.nextElementSibling?.classList.contains('detail')) return tr.nextElementSibling.remove();
   const r = rep.results[tr.dataset.i];
-  tr.insertAdjacentHTML('afterend', `<tr class="detail"><td></td><td colspan="3">Technique: ${esc(r.technique)}<br>Expected: ${esc(r.expected)}<br>Actual: ${esc(r.actual)}<br>Oracle: ${esc(r.requirement || '-')} · ${r.ms} ms${r.screenshot ? `<br><img loading="lazy" alt="Screenshot at failure" src="/runs/${rep.id}/${esc(r.screenshot)}">` : ''}</td></tr>`);
+  tr.insertAdjacentHTML('afterend', `<tr class="detail"><td></td><td colspan="3">Technique: ${esc(r.technique)}<br>Expected: ${esc(r.expected)}<br>Actual: ${esc(r.actual)}<br>Oracle: ${esc(r.requirement || '-')} · ${r.ms} ms<br><b>Inputs entered</b><pre>${esc(blk(r.inputs))}</pre><b>Outputs received</b><pre>${esc(blk(r.outputs))}</pre>${r.screenshot ? `<br><img loading="lazy" alt="Screenshot at failure" src="/runs/${rep.id}/${esc(r.screenshot)}">` : ''}</td></tr>`);
 }
 $('cases').addEventListener('click', toggle);
 $('cases').addEventListener('keydown', toggle);
 
+let historyList = [];
+async function loadHistory() {
+  historyList = await (await fetch('/api/runs?limit=300')).json();
+  renderHistory();
+}
+function renderHistory() {
+  const q = $('histSearch').value.trim().toLowerCase();
+  const rows = historyList.filter(r => !q || r.url.toLowerCase().includes(q));
+  $('runs').innerHTML = rows.map(r => {
+    const s = r.summary;
+    const chips = ['passed','failed','inconclusive','error'].filter(k => s[k]).map(k => `<span class="${k}">${s[k]} ${k}</span>`).join(' &middot; ') || 'no checks';
+    return `<tr><td><a href="#" data-id="${r.id}">${esc(r.started)}</a></td><td>${esc(r.url)}</td><td>${esc(r.mode)}</td><td>${chips}</td><td><button type="button" data-del="${r.id}">Delete</button></td></tr>`;
+  }).join('') || `<tr><td colspan="5">${historyList.length ? 'No runs match that filter.' : 'No past runs.'}</td></tr>`;
+}
 $('historyBtn').addEventListener('click', async () => {
   $('history').hidden = !$('history').hidden;
   if ($('history').hidden) return;
-  const list = await (await fetch('/api/runs')).json();
-  $('runs').innerHTML = list.map(r => `<tr><td><a href="#" data-id="${r.id}">${esc(r.started)}</a></td><td>${esc(r.url)}</td><td>${esc(r.mode)}</td><td>${r.summary.passed}/${r.summary.total} passed</td></tr>`).join('') || '<tr><td>No past runs.</td></tr>';
+  await loadHistory();
 });
-$('runs').addEventListener('click', e => { if (e.target.dataset.id) { e.preventDefault(); show(e.target.dataset.id); } });
+$('histSearch').addEventListener('input', renderHistory);
+$('runs').addEventListener('click', async e => {
+  if (e.target.dataset.id) { e.preventDefault(); show(e.target.dataset.id); return; }
+  const delId = e.target.dataset.del;
+  if (!delId) return;
+  if (!confirm('Delete this run and its saved files? This cannot be undone.')) return;
+  await fetch('/api/runs/' + delId, {method: 'DELETE', headers: {'X-WebTester': '1'}});
+  if (rep && rep.id === delId) { rep = null; $('report').hidden = true; $('empty').hidden = false; }
+  loadHistory();
+});
 
 // Reattach only to a run that is still in progress; finished runs stay in History.
 fetch('/api/status').then(r => r.json()).then(s => {

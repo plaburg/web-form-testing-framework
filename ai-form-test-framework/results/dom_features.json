@@ -1,61 +1,8 @@
 {
-  "source_url": "http://127.0.0.1:5000/buggy-form",
-  "original_url": "http://127.0.0.1:5000/buggy-form",
-  "submit_endpoint": "http://127.0.0.1:5000/buggy-submit",
+  "source_url": "https://demoqa.com/automation-practice-form",
+  "original_url": "https://demoqa.com/automation-practice-form",
+  "submit_endpoint": "https://demoqa.com/automation-practice-form",
   "method": "POST",
-  "http_status": 200,
-  "fields": [
-    {
-      "name": "username",
-      "tag": "input",
-      "type": "text",
-      "required": true,
-      "min": null,
-      "max": null,
-      "minlength": "3",
-      "maxlength": "20",
-      "pattern": null,
-      "placeholder": "e.g. jensen",
-      "label": "Username (Required)"
-    },
-    {
-      "name": "email",
-      "tag": "input",
-      "type": "email",
-      "required": true,
-      "min": null,
-      "max": null,
-      "minlength": null,
-      "maxlength": null,
-      "pattern": null,
-      "placeholder": "user@example.com",
-      "label": "Email Address (Required)"
-    },
-    {
-      "name": "age",
-      "tag": "input",
-      "type": "number",
-      "required": true,
-      "min": "18",
-      "max": "100",
-      "minlength": null,
-      "maxlength": null,
-      "pattern": null,
-      "placeholder": "25",
-      "label": "Age (Declared Min: 18, Max: 100)"
-    },
-    {
-      "name": "password",
-      "tag": "input",
-      "type": "password",
-      "required": true,
-      "min": null,
-      "max": null,
-      "minlength": "8",
-      "maxlength": "64",
-      "pattern": null,
-      "placeholder": "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022",
-      "label": "Password (Required, Min 8 chars)"
-    }
-  ]
+  "extraction_mode": "html_fallback_no_browser",
+  "fields": []
 }

@@ -26,6 +26,7 @@ HERE = os.path.dirname(__file__)
 sys.path.insert(0, HERE)
 
 import db  # noqa: E402
+import io_capture  # noqa: E402
 from rca import diagnose  # noqa: E402
 
 RESULTS_DIR = os.path.abspath(os.path.join(HERE, "..", "results"))
@@ -113,6 +114,7 @@ def pytest_collection_modifyitems(session, config, items):
 def _trace(request):
     trace = {"console": [], "http": []}
     request.node._trace = trace
+    io_capture.start()
     if "page" in request.fixturenames:
         page = request.getfixturevalue("page")
         page.on("console", lambda m: trace["console"].append(f"[{m.type}] {m.text}"))
@@ -199,4 +201,5 @@ def pytest_runtest_makereport(item, call):
         text, provider = diagnose(row)
         row["diagnosis"], row["diagnosis_provider"] = text, provider
 
+    row["io"] = io_capture.take()
     db.add_result(_STATE["run_id"], **row)
